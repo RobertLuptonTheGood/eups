@@ -5,6 +5,7 @@ Tests for eups.db
 
 import os
 import shutil
+import tempfile
 import unittest
 import testCommon
 from testCommon import testEupsStack
@@ -787,6 +788,39 @@ class DatabaseTestCase(unittest.TestCase):
                   os.removedirs(pdir)
             raise
 
+class DeclareFromProductDirTestCase(unittest.TestCase):
+    """Declaring with the current directory set to the product directory."""
+
+    def setUp(self):
+        self.cwd = os.getcwd()
+        self.stack = tempfile.mkdtemp()
+        self.dbpath = os.path.join(self.stack, "ups_db")
+        self.pdir = os.path.join(self.stack, "Linux", "foo", "1.0")
+        os.makedirs(self.dbpath)
+        os.makedirs(os.path.join(self.pdir, "ups"))
+        with open(os.path.join(self.pdir, "ups", "foo.table"), "w") as fd:
+            fd.write('envPrepend(PATH, "${PRODUCT_DIR}/bin")\n')
+
+        self.db = Database(self.dbpath)
+
+    def tearDown(self):
+        os.chdir(self.cwd)
+        shutil.rmtree(self.stack, ignore_errors=True)
+
+    def testUpsDirStaysRelativeToProductDir(self):
+        tablefile = os.path.join(self.pdir, "ups", "foo.table")
+        foo = Product("foo", "1.0", "Linux", self.pdir, tablefile, db=self.dbpath, ups_dir="ups")
+
+        os.chdir(self.pdir)
+        self.db.declare(foo)
+        os.chdir(self.cwd)
+
+        vf = VersionFile(os.path.join(self.dbpath, "foo", "1.0.version"))
+        self.assertEqual(vf.info["Linux"]["ups_dir"], "ups")
+
+        prod = self.db.findProduct("foo", "1.0", "Linux")
+        self.assertEqual(prod.tablefile, tablefile)
+
 #-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
 
 def suite(makeSuite=True):
@@ -795,6 +829,7 @@ def suite(makeSuite=True):
     return testCommon.makeSuite([
         ChainFileTestCase,
         DatabaseTestCase,
+        DeclareFromProductDirTestCase,
         MacroSubstitutionTestCase,
         VersionFileTestCase,
         ], makeSuite)
