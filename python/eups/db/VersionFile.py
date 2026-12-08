@@ -465,7 +465,9 @@ Group:
             for k in info.keys():
                 value = info[k]
 
-                if os.path.isfile(value) or os.path.isdir(value):
+                # a relative value is relative to the stack root or the product directory, not to the current
+                # directory, so it must not be looked up on the filesystem.
+                if os.path.isabs(value) and (os.path.isfile(value) or os.path.isdir(value)):
                     if trimDir and eups.utils.isSubpath(value, trimDir):
                         value = os.path.realpath(value)
                         if trimDir == value:
